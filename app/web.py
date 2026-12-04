@@ -79,3 +79,24 @@ def save_card(payload:dict,store=Depends(owner_store)):
     try: store.rpc('finance_save_card',**data)
     except (RuntimeError,requests.RequestException): raise HTTPException(409,'Card could not be saved; check payment account and unique card endings, then reload') from None
     return {'saved':True}
+
+@app.get('/api/billing')
+def billing(store=Depends(owner_store)):
+    from datetime import datetime
+    from app.billing_cycles import TZ, next_cycle, summarize_statement, summarize_obligations
+    try:
+        today=datetime.now(TZ).date()
+        statements=store.rpc('finance_billing_cycles')
+        cards=store.rpc('finance_cards')
+        summaries=[summarize_statement(s,today) for s in statements]
+        return {'as_of':today.isoformat(),'statements':summaries,'obligations':summarize_obligations(cards,summaries), 'projections':{c['id']:next_cycle(c['cutoff_date'],c['due_date'],today) for c in cards}}
+    except (RuntimeError,requests.RequestException,ValueError,DecimalException): raise HTTPException(503,'Unable to load billing cycles') from None
+
+@app.post('/api/billing')
+def save_billing(payload:dict,store=Depends(owner_store)):
+    from app.billing_cycles import prepare_statement
+    try: data=prepare_statement(payload)
+    except (ValueError,TypeError,KeyError,DecimalException): raise HTTPException(422,'Invalid statement: check dates and amounts') from None
+    try: store.rpc('finance_save_statement',**data)
+    except (RuntimeError,requests.RequestException): raise HTTPException(409,'Statement could not be saved; reload before retrying') from None
+    return {'saved':True}
