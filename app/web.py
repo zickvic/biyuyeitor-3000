@@ -11,16 +11,9 @@ from app.supabase_store import Store, restore
 from app.financial_setup import prepare
 
 load_dotenv(override=False)
-app = FastAPI(
-    title="Billulleitor 3000",
-    telemetry={
-        "tracing": False,
-        "metrics": False,
-        "logs": False,
-        "operation_spans": False,
-        "auto_configure": False,
-    },
-)
+from inspect import signature
+telemetry_options = {'telemetry': {'tracing': False, 'metrics': False, 'logs': False, 'operation_spans': False, 'auto_configure': False}} if 'telemetry' in signature(FastAPI).parameters else {}
+app = FastAPI(**telemetry_options, title='Billulleitor 3000', docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173','http://127.0.0.1:5173'], allow_methods=['GET','POST'], allow_headers=['Authorization','Content-Type'])
 
 def owner_store(authorization: str = Header(default='')):
@@ -72,3 +65,17 @@ def initialize(payload:dict,store=Depends(owner_store)):
         store.rpc('finance_initialize_setup',p_at=cfg['activated_at'],p_accounts=cfg['accounts'],p_settings=cfg['settings'])
         return {'initialized':True,**checked}
     except (RuntimeError,requests.RequestException): raise HTTPException(503,'Initialization could not be confirmed; reload status before retrying') from None
+
+@app.get('/api/cards')
+def cards(store=Depends(owner_store)):
+    try: return store.rpc('finance_cards')
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'Unable to load cards') from None
+
+@app.post('/api/cards')
+def save_card(payload:dict,store=Depends(owner_store)):
+    from app.credit_cards import prepare_card
+    try: data=prepare_card(payload)
+    except (ValueError,TypeError,DecimalException): raise HTTPException(422,'Invalid card configuration') from None
+    try: store.rpc('finance_save_card',**data)
+    except (RuntimeError,requests.RequestException): raise HTTPException(409,'Card could not be saved; check payment account and unique card endings, then reload') from None
+    return {'saved':True}
