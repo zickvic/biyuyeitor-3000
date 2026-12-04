@@ -1,0 +1,11 @@
+{
+  "opening": "30000.00",
+  "start": "2026-12-01",
+  "end": "2026-12-05",
+  "rates": [
+    {"effective": "2026-12-01", "basis": 365, "tiers": [{"cap": "25000.00", "annual_percent": "12"}, {"cap": null, "annual_percent": "6"}]},
+    {"effective": "2026-12-04", "basis": 365, "tiers": [{"cap": "25000.00", "annual_percent": "10"}, {"cap": null, "annual_percent": "6"}]}
+  ],
+  "movements": {"2026-12-03": "-5000.00"},
+  "confirmed_daily_yield": {"2026-12-01": "9.04"}
+}
