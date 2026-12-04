@@ -1,0 +1,14 @@
+{
+  "activated_at": "2026-12-01T00:00:00-06:00",
+  "own_names": ["PERSONA EJEMPLO"],
+  "income_rules": [{"bank":"santander","origin":"MexPago","concept":"EMPRESA EJEMPLO Bill.com"}],
+  "accounts": [
+    {"id":"santander_debit","institution":"santander","kind":"asset","last4":["6463","2197","1234"],"opening":"30000.00"},
+    {"id":"nu_debit","institution":"nu","kind":"asset","last4":["9142"],"opening":"35000.00"},
+    {"id":"mp","institution":"mercado_pago","kind":"asset","opening":"10000.00"},
+    {"id":"didi","institution":"didi","kind":"asset","opening":"0.00"},
+    {"id":"cash","institution":"cash","kind":"asset","opening":"2000.00"},
+    {"id":"santander_credit","institution":"santander","kind":"liability","last4":["0504"],"opening":"15000.00","payment_account":"santander_debit"},
+    {"id":"nu_credit","institution":"nu","kind":"liability","opening":"0.00","payment_account":"nu_debit"}
+  ]
+}
