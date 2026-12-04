@@ -1,0 +1,51 @@
+[
+  {
+    "sender": "santander@envio.santander.com.mx",
+    "subject": "Pago/Compra con Tarjeta Santander",
+    "body_text": "Estimado Cliente: Te informamos que se ha realizado una compra en el comercio OXXO TONATZIN con tu tarjeta de TDC terminación **0504, por un monto de $114.00 MXN. El 03/12/2026 a las 11:56:52 hrs.",
+    "message_id": "example-1",
+    "received_at": "2026-12-04T17:00:00+00:00"
+  },
+  {
+    "sender": "nu@nu.com.mx",
+    "subject": "¡Recibiste una transferencia!",
+    "body_text": "Hola, Cliente: PERSONA EJEMPLO hizo una transferencia a tu Cuenta Nu por: Monto: $17,507.54 Fecha: 03 DIC 2026 Hora: 19:37",
+    "message_id": "example-2",
+    "received_at": "2026-12-04T17:00:00+00:00"
+  },
+  {
+    "sender": "santander@envio.santander.com.mx",
+    "subject": "Confirmación de transferencia",
+    "body_text": "Estimado cliente, realizaste una transferencia de tu cuenta terminación 6463 a la cuenta terminación 9142 en NUBANK. Detalles de la operación Importe: $17,507.54 MXP Fecha: 03/12/2026 Hora: 19:37 hrs Referencia: 8964770",
+    "message_id": "example-3",
+    "received_at": "2026-12-04T17:00:00+00:00"
+  },
+  {
+    "sender": "santander@envio.santander.com.mx",
+    "subject": "Confirmación de pago a TDC",
+    "body_text": "CONFIRMACIÓN DE PAGO A TDC Estimado cliente, App Santander le confirma el pago de su tarjeta con terminación 0504 por $14834.28 MXN",
+    "message_id": "example-4",
+    "received_at": "2026-12-04T17:00:00+00:00"
+  },
+  {
+    "sender": "info@mercadopago.com.mx",
+    "subject": "¡Enviamos tu transferencia!",
+    "body_text": "Ya enviamos tu transferencia de $ 3,915.41 Datos del beneficiario Nombre y apellido: PERSONA EJEMPLO Entidad: SANTANDER Número de cuenta: Tarjeta terminada en 2197",
+    "message_id": "example-5",
+    "received_at": "2026-12-04T17:00:00+00:00"
+  },
+  {
+    "sender": "santander@envio.santander.com.mx",
+    "subject": "Pago/Compra con Tarjeta Santander",
+    "body_text": "Estimado Cliente: Te informamos que se ha realizado una compra en el comercio SUPER RIDEDIDI con tu tarjeta de TDC terminación **0504, por un monto de $119.82 MXN. El 01/12/2026 a las 08:16:00 hrs.",
+    "message_id": "example-6",
+    "received_at": "2026-12-04T17:00:00+00:00"
+  },
+  {
+    "sender": "notificacion@operaciones.santander.com.mx",
+    "subject": "Has recibido un depósito a tu cuenta",
+    "message_id": "example-7",
+    "received_at": "2026-12-02T17:03:00Z",
+    "body_text": "ABONO VÍA SPEI Estimado cliente, recibiste vía SPEI un abono por $17,507.00 MXN a tu cuenta terminación 1234. Detalle de la operación Fecha: 02/12/2026 Hora: 11:02 hrs Banco emisor: MexPago Cuenta origen: 5678 Clave de rastreo: 20261202EXAMPLE000001 Concepto de pago: EMPRESA EJEMPLO Bill.com TEST El depósito ya se encuentra disponible en tu cuenta."
+  }
+]
