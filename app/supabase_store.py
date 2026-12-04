@@ -7,6 +7,12 @@ from dotenv import load_dotenv
 from app.ledger import Account, Ledger, Journal, Entry, instant, money
 from app.transaction_resolver import Resolver
 
+class RPCError(RuntimeError):
+    def __init__(self, name, status, code=None):
+        super().__init__(f'Supabase RPC {name} failed (HTTP {status}); inspect SQL logs locally')
+        self.status = status
+        self.code = code
+
 class Store:
     def __init__(self, url, key, owner, session=None):
         u=urlsplit(url)
@@ -22,7 +28,13 @@ class Store:
         return cls(os.environ['SUPABASE_URL'],os.environ['SUPABASE_SECRET_KEY'],os.environ['SUPABASE_USER_ID'])
     def rpc(self, name, **kwargs):
         r=self.session.post(self.url+'/rest/v1/rpc/'+name,headers=self.headers,json=dict(p_owner=self.owner,**kwargs),timeout=30,allow_redirects=False)
-        if not 200<=r.status_code<300: raise RuntimeError(f'Supabase RPC {name} failed (HTTP {r.status_code}); inspect SQL logs locally')
+        if not 200<=r.status_code<300:
+            try:
+                body = r.json()
+                code = body.get('code') if isinstance(body, dict) else None
+            except (ValueError, AttributeError):
+                code = None
+            raise RPCError(name, r.status_code, code)
         return r.json() if r.content else None
     def snapshot(self): return self.rpc('finance_snapshot')
     def initialize(self, config):

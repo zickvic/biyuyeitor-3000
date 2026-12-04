@@ -100,3 +100,35 @@ def save_billing(payload:dict,store=Depends(owner_store)):
     try: store.rpc('finance_save_statement',**data)
     except (RuntimeError,requests.RequestException): raise HTTPException(409,'Statement could not be saved; reload before retrying') from None
     return {'saved':True}
+
+@app.get('/api/yields')
+def yields(store=Depends(owner_store)):
+    from app.yield_management import overview
+    try:
+        snapshot=store.snapshot()
+        balances=restore(snapshot).ledger.summary()['balances']
+        return overview(snapshot['accounts'],balances,store.rpc('finance_yield_rates_list'))
+    except (RuntimeError,requests.RequestException,ValueError,DecimalException,KeyError):
+        raise HTTPException(503,'Unable to load yield projections') from None
+
+def write_yield(payload,store,correct=False):
+    from app.yield_management import prepare_schedule
+    from app.supabase_store import RPCError
+    try: data=prepare_schedule(payload)
+    except (ValueError,TypeError,KeyError,AttributeError,DecimalException): raise HTTPException(422,'Configuración inválida: revisa fecha, límites y tasas') from None
+    try: store.rpc('finance_correct_yield_rate' if correct else 'finance_save_yield_rate',**data)
+    except RPCError as exc:
+        if exc.code=='23505': raise HTTPException(409,'Ya existe una tasa para esta cuenta y fecha. Edita la tasa existente desde el historial.') from None
+        if exc.code=='P0002' and correct: raise HTTPException(404,'La tasa ya no existe. Recarga el historial.') from None
+        if exc.code in ('P0001','23514','22003','22007','22P02'): raise HTTPException(422,'Supabase rechazó la configuración. Revisa la cuenta, fecha y tramos.') from None
+        raise HTTPException(503,'No se pudo confirmar el guardado. Recarga el historial antes de reintentar.') from None
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo confirmar el guardado. Recarga el historial antes de reintentar.') from None
+    return {'saved':True}
+
+@app.post('/api/yields')
+def save_yield(payload:dict,store=Depends(owner_store)):
+    return write_yield(payload,store)
+
+@app.post('/api/yields/correct')
+def correct_yield(payload:dict,store=Depends(owner_store)):
+    return write_yield(payload,store,correct=True)
