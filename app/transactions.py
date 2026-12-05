@@ -9,7 +9,7 @@ KINDS = {'expense','income','yield','transfer','card_payment'}
 def normalize(value):
     return ''.join(c for c in unicodedata.normalize('NFKD', value.casefold()) if not unicodedata.combining(c))
 
-def transactions(ledger, *, query='', kind='', account='', start='', end='', page=1, limit=25, now=None):
+def transactions(ledger, *, query='', kind='', account='', start='', end='', page=1, limit=25, now=None, classifications=None, category=""):
     now = now or datetime.now(TZ)
     if kind and kind not in KINDS or account and account not in ledger.accounts or not 1 <= limit <= 100 or page < 1:
         raise ValueError('invalid filter')
@@ -34,5 +34,12 @@ def transactions(ledger, *, query='', kind='', account='', start='', end='', pag
         if normalize(query.strip()) not in normalize(haystack):
             continue
         rows.append(dict(id=j.id,kind=j.kind,at=j.at.isoformat(),description=j.description,amount=str(sum((e.debit for e in j.entries),ZERO)),net_change=str(sum((e.debit-e.credit for e in entries),ZERO)),source=source,destination=destination))
+    if classifications is not None:
+        for row in rows: row.update(classifications.get(row["id"],{}))
+        if category: rows=[r for r in rows if (r["kind"] in ("expense","income") and ((category=="none" and not r.get("category")) or (r.get("category") and str(r["category"]["id"])==category)))]
     offset=(page-1)*limit
-    return dict(items=rows[offset:offset+limit],total=len(rows),page=page,limit=limit)
+    result=dict(items=rows[offset:offset+limit],total=len(rows),page=page,limit=limit)
+    if classifications is not None:
+        from app.categories import breakdown
+        result["breakdown"]=breakdown(rows)
+    return result
