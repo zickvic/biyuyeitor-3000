@@ -132,3 +132,33 @@ def save_yield(payload:dict,store=Depends(owner_store)):
 @app.post('/api/yields/correct')
 def correct_yield(payload:dict,store=Depends(owner_store)):
     return write_yield(payload,store,correct=True)
+
+
+def reconciliation_context(store):
+    return store.snapshot(),store.rpc('finance_yield_rates_list'),store.rpc('finance_yield_checkpoints')
+
+@app.post('/api/yields/reconciliation/preview')
+def yield_reconciliation_preview(payload:dict,store=Depends(owner_store)):
+    from app.yield_reconciliation import preview as reconcile_preview
+    try:
+        snapshot,rates,checkpoints=reconciliation_context(store)
+        return reconcile_preview(snapshot,rates,checkpoints,payload['account_id'],payload['through'])
+    except (ValueError,TypeError,KeyError,DecimalException): raise HTTPException(422,'No se puede estimar ese periodo; revisa fecha, tasas y conciliaciones anteriores') from None
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo consultar la conciliación') from None
+
+@app.post('/api/yields/reconciliation/confirm')
+def yield_reconciliation_confirm(payload:dict,store=Depends(owner_store)):
+    from app.yield_reconciliation import confirmation
+    from app.supabase_store import RPCError
+    try:
+        data=confirmation(payload,*reconciliation_context(store))
+        store.rpc('finance_reconcile_yield',**data)
+    except (ValueError,TypeError,KeyError,DecimalException): raise HTTPException(422,'La diferencia debe coincidir con el rendimiento confirmado; verifica movimientos y periodo') from None
+    except RPCError as exc:
+        if exc.code=='40001': raise HTTPException(409,'Cambió el estado financiero; genera otra vista previa') from None
+        raise HTTPException(503,'No se pudo confirmar el guardado; recarga antes de reintentar') from None
+    except RuntimeError as exc:
+        if str(exc)=='stale preview': raise HTTPException(409,'Cambió el estado financiero; genera otra vista previa') from None
+        raise HTTPException(503,'No se pudo confirmar el guardado; recarga antes de reintentar') from None
+    except requests.RequestException: raise HTTPException(503,'No se pudo confirmar el guardado; recarga antes de reintentar') from None
+    return {'saved':True}
