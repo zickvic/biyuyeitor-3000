@@ -175,7 +175,7 @@ def dashboard_data(store=Depends(owner_store)):
         raise HTTPException(503,'No se pudo cargar el historial financiero') from None
 
 @app.get('/api/transactions')
-def transaction_history(query:str='', kind:str='', account:str='', start:str='', end:str='', page:int=1, limit:int=25, store=Depends(owner_store)):
+def transaction_history(query:str='', kind:str='', account:str='', start:str='', end:str='', page:int=1, limit:int=25, category:str='', store=Depends(owner_store)):
     from app.transactions import transactions
     try:
         snapshot=store.snapshot()
@@ -184,9 +184,12 @@ def transaction_history(query:str='', kind:str='', account:str='', start:str='',
     except (RuntimeError,requests.RequestException,ValueError,DecimalException,KeyError):
         raise HTTPException(503,'No se pudo recuperar el historial') from None
     try:
-        return transactions(ledger,query=query,kind=kind,account=account,start=start,end=end,page=page,limit=limit)
+        from app.categories import classification_map
+        metadata=store.rpc("finance_category_metadata")
+        return transactions(ledger,query=query,kind=kind,account=account,start=start,end=end,page=page,limit=limit,classifications=classification_map(ledger,metadata),category=category)
     except ValueError:
         raise HTTPException(422,'Filtros o fechas inválidos') from None
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudieron cargar las categorías') from None
 
 @app.post('/api/transactions/manual')
 def manual_transaction(payload:dict,store=Depends(owner_store)):
@@ -209,3 +212,41 @@ def manual_transaction(payload:dict,store=Depends(owner_store)):
     except (RuntimeError,requests.RequestException):
         raise HTTPException(503,'No se pudo confirmar el guardado. Reintenta sin cambiar los datos.') from None
     return {'journal_id':jid}
+
+
+@app.get('/api/categories')
+def categories(store=Depends(owner_store)):
+    try: return store.rpc('finance_category_metadata')
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudieron cargar las categorías') from None
+
+@app.post('/api/categories')
+def category_write(payload:dict,store=Depends(owner_store)):
+    from app.categories import validate_category,validate_rule
+    from app.supabase_store import RPCError
+    try:
+        action=payload.get('action')
+        if action=='create': name='finance_create_category'; data=validate_category(payload)
+        elif action=='rule': name='finance_create_category_rule'; data=validate_rule(payload)
+        elif action in ('edit_category','edit_rule'):
+            if type(payload.get('id')) is not int or payload['id'] <= 0: raise ValueError()
+            if action=='edit_category':
+                name='finance_edit_category'; data=validate_category(payload)
+            else:
+                name='finance_edit_category_rule'; data=validate_rule(payload)
+            data['p_id']=payload['id']
+        elif action=='remove_rule':
+            if type(payload.get('id')) is not int: raise ValueError()
+            name='finance_remove_category_rule'; data={'p_id':payload['id']}
+        elif action=='assign':
+            cid=payload.get('category_id'); auto=payload.get('auto',False); jid=payload.get('journal_id')
+            if type(auto) is not bool or (cid is not None and type(cid) is not int) or not isinstance(jid,str) or not jid: raise ValueError()
+            name='finance_assign_category'; data={'p_journal':jid,'p_category':cid,'p_auto':auto}
+        else: raise ValueError()
+    except (ValueError,TypeError,AttributeError,KeyError): raise HTTPException(422,'Configuración de categoría inválida') from None
+    try: store.rpc(name,**data)
+    except RPCError as exc:
+        if exc.code=='23505': raise HTTPException(409,'Ya existe esta categoría o regla') from None
+        if exc.code in ('23503','23514','P0001'): raise HTTPException(422,'Categoría o movimiento incompatible') from None
+        raise HTTPException(503,'No se pudo confirmar el guardado') from None
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo confirmar el guardado') from None
+    return {'saved':True}
