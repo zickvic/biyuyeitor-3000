@@ -187,3 +187,25 @@ def transaction_history(query:str='', kind:str='', account:str='', start:str='',
         return transactions(ledger,query=query,kind=kind,account=account,start=start,end=end,page=page,limit=limit)
     except ValueError:
         raise HTTPException(422,'Filtros o fechas inválidos') from None
+
+@app.post('/api/transactions/manual')
+def manual_transaction(payload:dict,store=Depends(owner_store)):
+    from app.manual_transactions import prepare_manual
+    from app.supabase_store import RPCError
+    try:
+        snapshot=store.snapshot()
+        if not snapshot['profile']: raise HTTPException(409,'Perfil no inicializado')
+        data=prepare_manual(payload,restore(snapshot).ledger)
+    except (ValueError,TypeError,KeyError,AttributeError,DecimalException):
+        raise HTTPException(422,'Movimiento inválido: revisa importe, fecha de activación, descripción y cuentas de origen/destino') from None
+    except (RuntimeError,requests.RequestException):
+        raise HTTPException(503,'No se pudo consultar el perfil') from None
+    try:
+        jid=store.rpc('finance_post_manual',**data)
+    except RPCError as exc:
+        if exc.code in ('23505','P0001','40001'):
+            raise HTTPException(409,'Conflicto: revisa movimientos existentes, periodos conciliados y cuenta de pago antes de continuar') from None
+        raise HTTPException(503,'No se pudo confirmar el guardado. Reintenta sin cambiar los datos.') from None
+    except (RuntimeError,requests.RequestException):
+        raise HTTPException(503,'No se pudo confirmar el guardado. Reintenta sin cambiar los datos.') from None
+    return {'journal_id':jid}
