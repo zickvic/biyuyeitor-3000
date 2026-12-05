@@ -162,3 +162,14 @@ def yield_reconciliation_confirm(payload:dict,store=Depends(owner_store)):
         raise HTTPException(503,'No se pudo confirmar el guardado; recarga antes de reintentar') from None
     except requests.RequestException: raise HTTPException(503,'No se pudo confirmar el guardado; recarga antes de reintentar') from None
     return {'saved':True}
+
+@app.get('/api/dashboard')
+def dashboard_data(store=Depends(owner_store)):
+    from app.dashboard import dashboard
+    try:
+        snapshot=store.snapshot()
+        if not snapshot['profile']:
+            raise HTTPException(409,'Perfil no inicializado')
+        return dashboard(restore(snapshot).ledger)
+    except (RuntimeError,requests.RequestException,ValueError,DecimalException,KeyError):
+        raise HTTPException(503,'No se pudo cargar el historial financiero') from None
