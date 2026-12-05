@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 from app.gmail import classify, HTMLText
 
 MONEY = r'\$\s*(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?![\d,.])'
+# Santander purchase notifications sometimes duplicate the dollar sign.
+SANTANDER_PURCHASE_MONEY = r'\${1,2}' + MONEY[len(r'\$'):]
 MONTHS = dict(zip('ENE FEB MAR ABR MAY JUN JUL AGO SEP OCT NOV DIC'.split(), range(1,13)))
 
 
@@ -24,8 +26,8 @@ def parse_message(message, timezone='America/Mexico_City'):
         m = re.search(pattern, body, re.I)
         if not m: raise ValueError('missing_required_field')
         return m
-    def amount(pattern):
-        value = Decimal(match(pattern + MONEY).group(1).replace(',', ''))
+    def amount(pattern, money_pattern=MONEY):
+        value = Decimal(match(pattern + money_pattern).group(1).replace(',', ''))
         if value <= 0: raise ValueError('invalid_amount')
         return str(value)
     def date_time(nu=False):
@@ -49,8 +51,8 @@ def parse_message(message, timezone='America/Mexico_City'):
                       reference=match(r'Clave de rastreo:\s*([A-Z0-9]+)\s+Concepto de pago:')[1],
                       payment_concept=match(r'Concepto de pago:\s*(.+?)(?:\s+El dep[oó]sito ya se encuentra|$)')[1],
                       destination_institution='SANTANDER', occurred_at=date_time())
-        elif bank == 'santander' and re.search(r'se ha realizado una compra',body,re.I):
-            tx.update(kind='card_purchase', merchant=match(r'compra en el comercio\s+(.+?)\s+con tu tarjeta')[1], source_last4=match(r'terminaci[oó]n\s*\**\s*(\d{4})')[1], amount=amount(r'monto de\s*'), account_type='credit_card', occurred_at=date_time())
+        elif bank == 'santander' and re.search(r'se ha realizado\s+una\s*compra\b',body,re.I):
+            tx.update(kind='card_purchase', merchant=match(r'compra en el comercio\s+(.+?)\s+con tu tarjeta')[1], source_last4=match(r'terminaci[oó]n\s*\**\s*(\d{4})')[1], amount=amount(r'monto de\s*', SANTANDER_PURCHASE_MONEY), account_type='credit_card', occurred_at=date_time())
             match(r'tarjeta de TDC\b')
         elif bank == 'santander' and re.search(r'realizaste una transferencia',body,re.I):
             m=match(r'de tu cuenta terminaci[oó]n\s*(\d{4})\s*a la cuenta terminaci[oó]n\s*(\d{4})\s*en\s+(.+?)(?:\.| Detalles)')
