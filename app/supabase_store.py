@@ -46,14 +46,20 @@ class Store:
 def restore(snapshot, income_rules=(), own_names=()):
     if not snapshot['profile']: raise ValueError('profile not initialized')
     ledger=Ledger([Account(id=a['account_id'],institution=a['institution'],kind=a['kind'],last4=tuple(a['last4']),payment_account=a['payment_account']) for a in snapshot['accounts'] if a['kind'] in ('asset','liability')],snapshot['profile']['activated_at'])
+    corrections=snapshot.get('corrections',[])
+    inactive={c['original'] for c in corrections}
+    reversals={c['reversal'] for c in corrections}
     entries={}
     for e in snapshot['entries']:
         entries.setdefault(e['journal_id'],[]).append((e['line_no'],Entry(e['account_id'],money(e['debit']),money(e['credit']))))
     for j in snapshot['journals']:
+        if j['journal_id'] in inactive or j['journal_id'] in reversals: continue
         ledger._post(Journal(j['journal_id'],j['kind'],instant(j['occurred_at']),tuple(e for _,e in sorted(entries[j['journal_id']])),j['description']))
     resolver=Resolver(ledger,income_rules,own_names)
+    resolver.inactive_journals=inactive
     for e in snapshot['events']:
         resolver.evidence[e['message_id']]=e['evidence']
+        if e['status'] in ('discarded','historical'): resolver.terminal[e['message_id']]=(e['status'],e['reason'])
         if e['status']=='posted': ledger.sources[e['message_id']]=e['journal_id']
     for r in snapshot['references']:
         candidates=[(mid,row['transaction']) for mid,row in resolver.evidence.items() if ledger.sources.get(mid)==r['journal_id'] and row['bank']==r['bank'] and (row.get('transaction') or {}).get('reference')==r['reference'] and row['transaction']['kind']==r['operation_kind']]
@@ -62,14 +68,14 @@ def restore(snapshot, income_rules=(), own_names=()):
         resolver.references[(r['bank'],r['operation_kind'],r['reference'])]=(mid,tuple(t.get(k) for k in ('amount','currency','source_last4','destination_last4','origin_institution','destination_institution','occurred_at')))
     return resolver
 
-def plan(snapshot, rows, income_rules=(), own_names=()):
+def plan(snapshot, rows, income_rules=(), own_names=(), guard=None):
     resolver=restore(snapshot,income_rules,own_names)
     old={e['message_id']:e for e in snapshot['events']}
-    results=resolver.resolve(rows)
+    results=resolver.resolve(rows, guard=guard)
     events=[]
     for r in results:
         mid=r['message_id']; previous=old.get(mid)
-        if previous and previous['status'] in ('posted','historical'): continue
+        if previous and previous['status'] in ('posted','historical','discarded'): continue
         if previous and previous['status']==r['status'] and previous['reason']==r['reason']: continue
         evidence=resolver.evidence[mid]; t=evidence.get('transaction') or {}
         e=dict(r,bank=evidence.get('bank'),evidence=evidence)

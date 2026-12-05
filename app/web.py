@@ -250,3 +250,39 @@ def category_write(payload:dict,store=Depends(owner_store)):
         raise HTTPException(503,'No se pudo confirmar el guardado') from None
     except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo confirmar el guardado') from None
     return {'saved':True}
+
+@app.get('/api/review')
+def email_review(store=Depends(owner_store)):
+    """Only the authenticated owner's pending parsed evidence; no Gmail credentials."""
+    try:
+        rows=store.snapshot()['events']
+        return {'items':[{'message_id':e['message_id'],'bank':e['bank'],'reason':e['reason'],'parser_reason':e['evidence'].get('reason'),'transaction':e['evidence'].get('transaction')} for e in rows if e['status']=='review']}
+    except (RuntimeError,requests.RequestException,ValueError,KeyError):
+        raise HTTPException(503,'No se pudo cargar la revisión') from None
+
+@app.get('/api/reconciliation')
+def reconciliation_state(store=Depends(owner_store)):
+    from app.reconciliation import context_view
+    try:
+        return context_view(store.snapshot(),store.rpc('finance_reconciliation_history'))
+    except (RuntimeError,requests.RequestException,ValueError,KeyError,DecimalException):
+        raise HTTPException(503,'No se pudo consultar la conciliación') from None
+
+@app.post('/api/reconciliation')
+def reconciliation_write(payload:dict,store=Depends(owner_store)):
+    from app.reconciliation import command
+    from app.supabase_store import RPCError
+    try:
+        data=command(payload,store.snapshot())
+        return store.rpc('finance_reconciliation_write',**data)
+    except RPCError as exc:
+        if exc.code in ('40001','P0001','23505','23503','23514'):
+            raise HTTPException(409,'Conflicto: revisa el movimiento, saldo, referencia y periodos conciliados') from None
+        raise HTTPException(503,'Resultado incierto; actualiza y revisa el historial antes de repetir') from None
+    except (ValueError,TypeError,KeyError,AttributeError,DecimalException):
+        raise HTTPException(422,'Datos inválidos: revisa importe, fecha, cuentas, confirmación y motivo') from None
+    except RuntimeError as exc:
+        if str(exc)=='stale preview': raise HTTPException(409,'Cambió el ledger; vuelve a abrir el formulario') from None
+        raise HTTPException(503,'Resultado incierto; revisa el historial antes de repetir') from None
+    except requests.RequestException:
+        raise HTTPException(503,'Resultado incierto; revisa el historial antes de repetir') from None

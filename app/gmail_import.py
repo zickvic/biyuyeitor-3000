@@ -1,0 +1,107 @@
+"""Explicit, preview-bound Gmail import. No scheduled writes or raw mail persistence."""
+import argparse
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+from uuid import UUID
+from zoneinfo import ZoneInfo
+from app.bank_parsers import parse_message
+from app.gmail import classify
+from app.ledger import instant, money
+from app.supabase_store import Store, plan, restore
+
+TZ = ZoneInfo('America/Mexico_City')
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
+
+
+def prepare(context, messages, owner, now=None):
+    snap = context['snapshot']
+    if not snap['profile']:
+        raise ValueError('Initialize the target profile first')
+    settings = context['settings'] or {}
+    checkpoints = context['checkpoints']
+    now = now or datetime.now(timezone.utc)
+    known = {e['message_id']: e for e in snap['events']}
+    rows = []
+    skipped = []
+    seen = set()
+    for msg in messages:
+        mid = msg['message_id']
+        if mid in seen:
+            continue
+        seen.add(mid)
+        bank, routing = classify(msg.get('sender', ''), msg.get('subject', ''))
+        if bank is None:
+            skipped.append(mid)
+            continue
+        if mid in known:
+            # Stored evidence is immutable, including already reviewed messages.
+            continue
+        rows.append(parse_message(msg, str(TZ)))
+    # Guard all candidates including previously pending evidence. Conservative by bank:
+    # where there is ambiguity, do not mutate an already reconciled account.
+    from app.transaction_resolver import institution
+    accounts = snap['accounts']
+    def guard(row):
+        t = row['transaction']
+        at = instant(t['occurred_at'])
+        if at > now:
+            return 'future_operation'
+        banks = {institution(row['bank']), institution(t.get('origin_institution')), institution(t.get('destination_institution'))} - {''}
+        # A different message containing the same purchase is not safe to post twice.
+        if t['kind'] == 'card_purchase':
+            for e in list(known.values()) + [{'message_id': r['message_id'], 'evidence': r} for r in rows]:
+                other = e['evidence'].get('transaction') or {}
+                if e['message_id'] != row['message_id'] and e['evidence'].get('bank') == row['bank'] and all(other.get(k)==t.get(k) for k in ('kind','amount','currency','occurred_at','source_last4','merchant')):
+                    return 'possible_duplicate_notification'
+        candidates = {a['account_id'] for a in accounts if institution(a['institution']) in banks}
+        if any(c['account_id'] in candidates and c['through'] >= at.astimezone(TZ).date().isoformat() for c in checkpoints):
+            return 'reconciled_period'
+        return None
+    events, results, summary = plan(snap, rows, settings.get('income_rules', []), settings.get('own_names', []), guard=guard)
+    # Review details contain only parsed evidence; never save raw MIME or HTML.
+    result = dict(owner=owner, activated_at=snap['profile']['activated_at'], fetched=len(messages), ignored=len(skipped), writes=len(events), new_journals=len({e['journal']['id'] for e in events if e['status']=='posted'} - {j['journal_id'] for j in snap['journals']}), changes=events, results=results, before=restore(snap).ledger.summary(), after=summary)
+    result['token'] = digest([owner, context, events])
+    return result
+
+
+def run(store, messages, token=None):
+    context = store.rpc('finance_gmail_context')
+    result = prepare(context, messages, store.owner)
+    if token is not None:
+        if token != result['token']:
+            raise ValueError('Preview changed; run dry run again')
+        if result['changes']:
+            store.rpc('finance_apply_gmail', p_expected=context, p_events=result['changes'])
+    return dict(mode='applied' if token is not None else 'dry_run', **result)
+
+
+def main():
+    from dotenv import load_dotenv
+    load_dotenv(override=False)
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--owner', required=True, help='Explicit target Supabase user UUID')
+    p.add_argument('--limit', type=int, choices=range(1,101), default=25)
+    p.add_argument('--apply', metavar='PREVIEW_TOKEN', help='Apply exactly the reviewed preview')
+    p.add_argument('--review', action='store_true', help='Read persisted review queue without Gmail')
+    args = p.parse_args()
+    owner = str(UUID(args.owner))
+    if owner != str(UUID(os.environ['GMAIL_IMPORT_USER_ID'])):
+        p.error('Target must match GMAIL_IMPORT_USER_ID; never use a company project')
+    if args.review and args.apply:
+        p.error('--review cannot be combined with --apply')
+    store = Store(os.environ['SUPABASE_URL'], os.environ['SUPABASE_SECRET_KEY'], owner)
+    if args.review:
+        result = [e for e in store.snapshot()['events'] if e['status']=='review']
+    else:
+        from app.gmail_auth import connect
+        from app.gmail import preview
+        result = run(store, preview(connect(interactive=False), args.limit, True), args.apply)
+    print(json.dumps(result, ensure_ascii=True, indent=2, default=str))
+
+if __name__ == '__main__':
+    main()

@@ -16,13 +16,15 @@ class Resolver:
         self.evidence={}
         self.pending={}
         self.references={}
+        self.terminal={}
+        self.inactive_journals=set()
 
     def account(self, bank, last4=None, kind='asset'):
         if not bank: return None
         matches=[a for a in self.ledger.accounts.values() if institution(a.institution)==institution(bank) and a.kind==kind and (not last4 or last4 in a.last4)]
         return matches[0].id if len(matches)==1 else None
 
-    def resolve(self, rows):
+    def resolve(self, rows, guard=None):
         # Ingest all evidence before matching; order-independent for a batch.
         for row in rows:
             mid=row.get('message_id')
@@ -42,7 +44,7 @@ class Resolver:
         eligible={}
         self.pending={}
         for mid,row in self.evidence.items():
-            if mid in self.ledger.sources: continue
+            if mid in self.ledger.sources or mid in self.terminal: continue
             t=row.get('transaction') or {}
             if row.get('status')!='parsed': self.pending[mid]='parser_review'; continue
             try:
@@ -51,6 +53,9 @@ class Resolver:
             except (ValueError,TypeError,ArithmeticError,KeyError): self.pending[mid]='invalid_evidence'; continue
             if t.get('date_source')!='body': self.pending[mid]='estimated_date'; continue
             if at < self.ledger.activated_at: self.pending[mid]='historical'; continue
+            if guard:
+                reason=guard(row)
+                if reason: self.pending[mid]=reason; continue
             # Manual records of the same amount near the notification require explicit linking.
             if any(not j.id.startswith(('email:', '@')) and abs(j.at-at)<=timedelta(days=1)
                    and sum(e.debit for e in j.entries)==money(t['amount']) for j in self.ledger.journals.values()):
@@ -64,7 +69,7 @@ class Resolver:
             signature=tuple(t.get(k) for k in ('amount','currency','source_last4','destination_last4','origin_institution','destination_institution','occurred_at'))
             prior=self.references.get(key)
             if prior and prior[0]!=mid:
-                if prior[1]==signature and prior[0] in self.ledger.sources: attach(mid,self.ledger.sources[prior[0]])
+                if prior[1]==signature and prior[0] in self.ledger.sources and self.ledger.sources[prior[0]] not in self.inactive_journals: attach(mid,self.ledger.sources[prior[0]])
                 else: self.pending[mid]='reference_conflict_or_pending'
                 eligible.pop(mid)
             else: self.references[key]=(mid,signature)
@@ -72,7 +77,7 @@ class Resolver:
         outgoing={}
         for mid,row in self.evidence.items():
             t=row.get('transaction') or {}
-            if t.get('kind')!='transfer_out' or (mid not in eligible and mid not in self.ledger.sources): continue
+            if self.ledger.sources.get(mid) in self.inactive_journals or t.get('kind')!='transfer_out' or (mid not in eligible and mid not in self.ledger.sources): continue
             src=self.account(row['bank'],t.get('source_last4'))
             dst=self.account(t.get('destination_institution'),t.get('destination_last4')) if t.get('destination_last4') else None
             if src and dst and src!=dst: outgoing[mid]=(src,dst)
@@ -123,7 +128,7 @@ class Resolver:
                 elif dst and not src and any(institution(bank)==institution(r['bank']) and institution(t.get('origin_institution'))==institution(r['origin']) and r['concept'].casefold() in (t.get('payment_concept') or '').casefold() for r in self.income_rules if r.get('concept') and r.get('origin')):
                     post(mid,'income',dst=dst,description=t.get('payment_concept') or '')
             if mid not in self.ledger.sources: self.pending.setdefault(mid,'unresolved_accounts_or_classification')
-        return [result(mid,'posted' if mid in self.ledger.sources else 'historical' if self.pending.get(mid)=='historical' else 'review',self.pending.get(mid)) for mid in self.evidence]
+        return [result(mid,*self.terminal[mid]) if mid in self.terminal else result(mid,'posted' if mid in self.ledger.sources else 'historical' if self.pending.get(mid)=='historical' else 'review',self.pending.get(mid)) for mid in self.evidence]
 
     def confirm(self, message_id, kind, source=None, destination=None, at=None, existing_journal=None):
         """Explicit user decision, including linking evidence to a manual journal."""

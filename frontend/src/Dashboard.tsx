@@ -2,7 +2,7 @@ import React,{useEffect,useId,useState} from 'react';
 import type {Session} from '@supabase/supabase-js';
 const money=(v:number|string)=>new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(v));
 const colors:Record<string,string>={nu:'#c59af8',santander:'#ff8496',mercado_pago:'#55c5fa',didi:'#ffa35e',cash:'#67e8c1',other:'#9daec3'};
-const kinds:Record<string,string>={expense:'Gasto',income:'Ingreso',yield:'Rendimiento',transfer:'Transferencia interna',card_payment:'Pago de tarjeta'};
+const kinds:Record<string,string>={expense:'Gasto',income:'Ingreso',yield:'Rendimiento',transfer:'Transferencia interna',card_payment:'Pago de tarjeta',adjustment:'Ajuste de conciliación'};
 type Data={history:{date:string;net_worth:string}[];opening_net_worth:string;activity:{id:string;kind:string;at:string;description:string;amount:string;net_change:string;accounts:string[]}[];as_of:string};
 type Group={id:string;name:string;balance:number};
 export function AnimatedMoney({value}:{value:string|number}){

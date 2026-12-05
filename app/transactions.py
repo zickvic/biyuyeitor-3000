@@ -4,7 +4,7 @@ from app.dashboard import TZ
 from app.ledger import ZERO
 import unicodedata
 
-KINDS = {'expense','income','yield','transfer','card_payment'}
+KINDS = {'expense','income','yield','transfer','card_payment','adjustment'}
 
 def normalize(value):
     return ''.join(c for c in unicodedata.normalize('NFKD', value.casefold()) if not unicodedata.combining(c))
