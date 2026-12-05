@@ -25,7 +25,7 @@ def dashboard(ledger, now=None):
             opening += change
         else:
             amount = sum((e.debit for e in j.entries), ZERO)
-            activity.append({'id':j.id,'kind':j.kind,'at':j.at.isoformat(), 'description':j.description,'amount':str(amount), 'net_change':str(change), 'accounts':[e.account for e in j.entries if e.account in ledger.accounts]})
+            activity.append({'id':j.id,'kind':j.kind,'at':j.at.isoformat(), 'description':j.description,'amount':str(amount), 'net_change':str(change), 'accounts':[e.account for e in sorted(j.entries,key=lambda e:e.credit,reverse=True) if e.account in ledger.accounts]})
     value = sum((v for d,v in daily.items() if d < first), ZERO)
     points = []
     day = first

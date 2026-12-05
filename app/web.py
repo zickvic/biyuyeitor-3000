@@ -173,3 +173,17 @@ def dashboard_data(store=Depends(owner_store)):
         return dashboard(restore(snapshot).ledger)
     except (RuntimeError,requests.RequestException,ValueError,DecimalException,KeyError):
         raise HTTPException(503,'No se pudo cargar el historial financiero') from None
+
+@app.get('/api/transactions')
+def transaction_history(query:str='', kind:str='', account:str='', start:str='', end:str='', page:int=1, limit:int=25, store=Depends(owner_store)):
+    from app.transactions import transactions
+    try:
+        snapshot=store.snapshot()
+        if not snapshot['profile']: raise HTTPException(409,'Perfil no inicializado')
+        ledger=restore(snapshot).ledger
+    except (RuntimeError,requests.RequestException,ValueError,DecimalException,KeyError):
+        raise HTTPException(503,'No se pudo recuperar el historial') from None
+    try:
+        return transactions(ledger,query=query,kind=kind,account=account,start=start,end=end,page=page,limit=limit)
+    except ValueError:
+        raise HTTPException(422,'Filtros o fechas inválidos') from None
