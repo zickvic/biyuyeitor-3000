@@ -27,7 +27,7 @@ def classify(j, metadata):
     return None,'none'
 
 def classification_map(ledger,metadata):
-    return {j.id:dict(category=c,category_source=s) for j in ledger.journals.values() for c,s in [classify(j,metadata)]}
+    return {j.id:dict(category=c,category_source=s,display_name=merchant_alias(j,metadata)) for j in ledger.journals.values() for c,s in [classify(j,metadata)]}
 
 def breakdown(rows):
     totals=defaultdict(Decimal)
@@ -35,3 +35,13 @@ def breakdown(rows):
         if r['kind'] not in KINDS: continue
         c=r.get('category'); totals[(r['kind'],c['id'] if c else None,c['name'] if c else 'Sin categorizar',c['color'] if c else '#8194aa')]+=Decimal(r['amount'])
     return [dict(kind=k,category_id=i,name=n,color=c,amount=str(v)) for (k,i,n,c),v in sorted(totals.items(),key=lambda item:-item[1])]
+
+
+def merchant_alias(j, metadata):
+    # Display only; never change the evidence or the journal.
+    if j.kind not in KINDS: return None
+    categories={c['id'] for c in metadata['categories'] if c['kind']==j.kind}
+    for r in sorted(metadata['rules'],key=lambda r:(r['priority'],r['id'])):
+        if r['category_id'] in categories and normalize(r['pattern']) in normalize(j.description):
+            return r.get('display_name') or None
+    return None

@@ -30,7 +30,8 @@ def transactions(ledger, *, query='', kind='', account='', start='', end='', pag
             continue
         source = [e.account for e in entries if e.credit > ZERO]
         destination = [e.account for e in entries if e.debit > ZERO]
-        haystack = ' '.join([j.description,j.id,j.kind,*ids,*(ledger.accounts[a].institution for a in ids)])
+        alias=(classifications or {}).get(j.id,{}).get('display_name') or ''
+        haystack = ' '.join([j.description,alias,j.id,j.kind,*ids,*(ledger.accounts[a].institution for a in ids)])
         if normalize(query.strip()) not in normalize(haystack):
             continue
         rows.append(dict(id=j.id,kind=j.kind,at=j.at.isoformat(),description=j.description,amount=str(sum((e.debit for e in j.entries),ZERO)),net_change=str(sum((e.debit-e.credit for e in entries),ZERO)),source=source,destination=destination))
