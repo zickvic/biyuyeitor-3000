@@ -1,4 +1,4 @@
-"""Explicit, preview-bound Gmail import. No scheduled writes or raw mail persistence."""
+"""Preview-bound manual Gmail import and shared planner; no raw mail persistence."""
 import argparse
 import hashlib
 import json
@@ -62,7 +62,7 @@ def prepare(context, messages, owner, now=None):
         banks = {institution(row['bank']), institution(t.get('origin_institution')), institution(t.get('destination_institution'))} - {''}
         # A different message containing the same purchase is not safe to post twice.
         if t['kind'] == 'card_purchase':
-            from app.document_reconciliation import near_amount
+            from app.document_reconciliation import near_amount, merchant
             cards={a['account_id'] for a in accounts if a['kind']=='liability' and institution(a['institution'])==institution(row['bank']) and (not t.get('source_last4') or t['source_last4'] in a.get('last4',[]))}
             for item in document_history:
                 evidence=item['row_data']
@@ -76,8 +76,24 @@ def prepare(context, messages, owner, now=None):
                         return 'possible_statement_duplicate'
             for e in list(known.values()) + [{'message_id': r['message_id'], 'evidence': r} for r in rows]:
                 other = e['evidence'].get('transaction') or {}
-                if e['message_id'] != row['message_id'] and e['evidence'].get('bank') == row['bank'] and all(other.get(k)==t.get(k) for k in ('kind','amount','currency','occurred_at','source_last4','merchant')):
+                if e['message_id'] == row['message_id'] or e['evidence'].get('bank') != row['bank']:
+                    continue
+                if all(other.get(k)==t.get(k) for k in ('kind','amount','currency','occurred_at','source_last4','merchant')):
                     return 'possible_duplicate_notification'
+                # A pending authorization and a later final platform charge may
+                # be the same ride. Keep the second in review, not as a new debt.
+                desc, prior_desc = t.get('merchant') or '', other.get('merchant') or ''
+                if (t.get('source_last4') and other.get('source_last4') == t['source_last4']
+                    and other.get('kind') == 'card_purchase' and other.get('currency') == t['currency']
+                    and merchant(desc) == merchant(prior_desc) and merchant(desc) in ('uber','didi')
+                    and ('pending' in desc.casefold() or 'pending' in prior_desc.casefold())):
+                    try:
+                        days = abs((instant(other.get('occurred_at')).astimezone(TZ).date() - at.astimezone(TZ).date()).days)
+                        a, b = money(t['amount']), money(other['amount'])
+                        if days <= 3 and (a == b or (near_amount(b,a,prior_desc,desc) if 'pending' in desc.casefold() else near_amount(a,b,desc,prior_desc))):
+                            return 'possible_provisional_notification'
+                    except (ValueError, TypeError, ArithmeticError, KeyError):
+                        pass
         candidates = {a['account_id'] for a in accounts if institution(a['institution']) in banks}
         if any(c['account_id'] in candidates and c['through'] >= at.astimezone(TZ).date().isoformat() for c in checkpoints):
             return 'reconciled_period'

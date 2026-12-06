@@ -41,7 +41,8 @@ def encode(value):
 def load_status(store):
     snapshot=store.snapshot()
     if not snapshot['profile']: return {'initialized':False}
-    return encode({'initialized':True,'activated_at':snapshot['profile']['activated_at'],'summary':restore(snapshot).ledger.summary(),'accounts':[{'id':a['account_id'],'institution':a['institution'],'kind':a['kind']} for a in snapshot['accounts'] if a['kind'] in ('asset','liability')]})
+    from app.gmail_sync import public_status
+    return encode({'initialized':True,'activated_at':snapshot['profile']['activated_at'],'summary':restore(snapshot).ledger.summary(),'accounts':[{'id':a['account_id'],'institution':a['institution'],'kind':a['kind']} for a in snapshot['accounts'] if a['kind'] in ('asset','liability')],'gmail_sync':public_status(store.owner,store.url)})
 
 @app.get('/api/status')
 def status(store=Depends(owner_store)):

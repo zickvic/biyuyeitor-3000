@@ -1,0 +1,11 @@
+[Unit]
+Description=Sync Billulleitor Gmail every five minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+Persistent=true
+AccuracySec=10s
+Unit=billulleitor-gmail.service
+
+[Install]
+WantedBy=timers.target
