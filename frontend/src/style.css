@@ -87,19 +87,4 @@
 .rec-history .rec-audit-technical{padding:0;border:0}.rec-history .rec-audit-technical summary{font-size:13px;color:var(--muted);font-weight:500}.rec-history .rec-audit-technical pre{font-size:13px;line-height:1.5;padding:8px;background:#0c1420;border-radius:8px}
 @media(max-width:850px){.transaction-table tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 48px}.transaction-table td:nth-child(2){grid-column:2/4;grid-row:1}.transaction-table td.transaction-amount{grid-column:2;grid-row:2;padding-right:2px}.transaction-table td.transaction-actions{grid-column:3;grid-row:2;padding:2px}.transaction-actions .rec-edit{width:44px;height:44px;min-height:44px}.rec-audit-values dd{font-size:16px}.rec-history .rec-audit-card{padding:12px}}
 
-/* Compact statement reconciliation, readable inside each card on mobile. */
-.statement-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
-.statement-counts>div,.statement-confirm{padding:12px;border:1px solid #354255;border-radius:10px;background:#111925}
-.statement-counts b{display:block;font-size:1.15rem;margin-top:3px}
-.statement-rows{margin:12px 0;border:1px solid #354255;border-radius:10px;overflow:hidden}
-.statement-row{padding:10px;border-bottom:1px solid #354255;min-width:0}
-.statement-row:last-child{border-bottom:0}
-.statement-main{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px}
-.statement-main b{overflow-wrap:anywhere}
-.statement-main button{padding:5px 9px;min-width:32px;width:auto}
-.statement-match{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
-.statement-match select{flex:1;min-width:0;max-width:100%}
-.statement-checkbox{display:flex;align-items:center;gap:8px;flex-direction:row;margin:8px 0}
-.statement-checkbox input{width:auto;flex:none}
-.statement-confirm{margin:12px 0}
-.statement-confirm button{width:100%}
+.review-count{display:inline-flex;align-items:center;justify-content:center;background:#49351c;color:#ffcf85;border-radius:999px;padding:2px 7px;font-size:.75rem;line-height:1.2;margin-left:4px}

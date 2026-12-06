@@ -1,0 +1,18 @@
+[Unit]
+Description=Billulleitor 3000 gmail-push
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/billulleitor/app
+EnvironmentFile=/opt/billulleitor/app/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/billulleitor/app/.venv/bin/python -m app.gmail_push drain
+TimeoutStartSec=240
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

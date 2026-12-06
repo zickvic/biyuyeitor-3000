@@ -1,0 +1,8 @@
+[Unit]
+Description=Drain local Gmail event queue
+[Timer]
+OnBootSec=10s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

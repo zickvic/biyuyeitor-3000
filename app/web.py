@@ -16,6 +16,9 @@ telemetry_options = {'telemetry': {'tracing': False, 'metrics': False, 'logs': F
 app = FastAPI(**telemetry_options, title='Billulleitor 3000', docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173','http://127.0.0.1:5173'], allow_methods=['GET','POST'], allow_headers=['Authorization','Content-Type'])
 
+from app.gmail_push import router as gmail_push_router
+app.include_router(gmail_push_router)
+
 def owner_store(authorization: str = Header(default='')):
     if not authorization.startswith('Bearer ') or not authorization[7:].strip():
         raise HTTPException(401,'Sign in required')
@@ -42,7 +45,7 @@ def load_status(store):
     snapshot=store.snapshot()
     if not snapshot['profile']: return {'initialized':False}
     from app.gmail_sync import public_status
-    return encode({'initialized':True,'activated_at':snapshot['profile']['activated_at'],'summary':restore(snapshot).ledger.summary(),'accounts':[{'id':a['account_id'],'institution':a['institution'],'kind':a['kind']} for a in snapshot['accounts'] if a['kind'] in ('asset','liability')],'gmail_sync':public_status(store.owner,store.url)})
+    return encode({'initialized':True,'activated_at':snapshot['profile']['activated_at'],'summary':restore(snapshot).ledger.summary(),'accounts':[{'id':a['account_id'],'institution':a['institution'],'kind':a['kind']} for a in snapshot['accounts'] if a['kind'] in ('asset','liability')],'pending_reviews':sum(e['status']=='review' for e in snapshot['events']),'gmail_sync':public_status(store.owner,store.url)})
 
 @app.get('/api/status')
 def status(store=Depends(owner_store)):

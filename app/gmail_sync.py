@@ -214,19 +214,20 @@ def public_status(owner, project, path=None, now=None):
         configured = None
     if owner != configured or os.getenv('GMAIL_SYNC_ENABLED') != '1':
         return {'enabled': False, 'state': 'disabled'}
+    from app.gmail_push import health
     data = saved_status(owner, project, path)
     if not data:
-        return {'enabled': True, 'state': 'waiting'}
+        return {'enabled': True, 'state': 'waiting', 'push': health()}
     state = data.get('state')
     if state not in ('success','running','error'):
-        return {'enabled': True, 'state': 'waiting'}
+        return {'enabled': True, 'state': 'waiting', 'push': health()}
     try:
         age = ( (now or datetime.now(timezone.utc)) - instant(data['last_attempt']) ).total_seconds()
-        if state in ('success','running') and age > 900:
+        if (state == 'running' and age > 900) or (state == 'success' and age > (15000 if os.getenv('GMAIL_PUSH_ENABLED') == '1' or os.getenv('GMAIL_FALLBACK_HOURS') == '4' else 900)):
             state = 'stale'
     except (KeyError, ValueError, TypeError):
         state = 'stale'
-    return dict(enabled=True, state=state, last_attempt=data.get('last_attempt'),
+    return dict(push=health(), enabled=True, state=state, last_attempt=data.get('last_attempt'),
                 last_success=data.get('last_success'), counts=data.get('counts'), error=data.get('error'))
 
 
