@@ -46,6 +46,14 @@ def prepare(context, messages, owner, now=None):
     # where there is ambiguity, do not mutate an already reconciled account.
     from app.transaction_resolver import institution
     accounts = snap['accounts']
+    document_ledger = restore(snap).ledger
+    document_ids = {j['journal_id'] for j in snap['journals'] if j['journal_id'].startswith('statement:')}
+    document_history=context.get('statement_history',[])
+    document_ids.update(x['journal_id'] for x in document_history)
+    # Keep the guard after a correction of a statement-origin journal.
+    for _ in range(len(snap.get('corrections',[]))):
+        for c in snap.get('corrections',[]):
+            if c['original'] in document_ids and c.get('replacement'): document_ids.add(c['replacement'])
     def guard(row):
         t = row['transaction']
         at = instant(t['occurred_at'])
@@ -54,6 +62,18 @@ def prepare(context, messages, owner, now=None):
         banks = {institution(row['bank']), institution(t.get('origin_institution')), institution(t.get('destination_institution'))} - {''}
         # A different message containing the same purchase is not safe to post twice.
         if t['kind'] == 'card_purchase':
+            from app.document_reconciliation import near_amount
+            cards={a['account_id'] for a in accounts if a['kind']=='liability' and institution(a['institution'])==institution(row['bank']) and (not t.get('source_last4') or t['source_last4'] in a.get('last4',[]))}
+            for item in document_history:
+                evidence=item['row_data']
+                if item['account_id'] in cards and evidence['kind']=='expense' and abs((datetime.fromisoformat(evidence['date']).date()-at.astimezone(TZ).date()).days)<=3:
+                    a=money(evidence['amount']); b=money(t['amount'])
+                    if a==b or near_amount(b,a,t.get('merchant') or '',evidence['description']): return 'possible_statement_duplicate'
+            for j in document_ledger.journals.values():
+                if j.id not in document_ids or j.kind!='expense' or abs((j.at.astimezone(TZ).date()-at.astimezone(TZ).date()).days)>3: continue
+                for entry in j.entries:
+                    if entry.account in cards and entry.credit>0 and (entry.credit==money(t['amount']) or near_amount(money(t['amount']),entry.credit,t.get('merchant') or '',j.description)):
+                        return 'possible_statement_duplicate'
             for e in list(known.values()) + [{'message_id': r['message_id'], 'evidence': r} for r in rows]:
                 other = e['evidence'].get('transaction') or {}
                 if e['message_id'] != row['message_id'] and e['evidence'].get('bank') == row['bank'] and all(other.get(k)==t.get(k) for k in ('kind','amount','currency','occurred_at','source_last4','merchant')):

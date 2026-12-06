@@ -170,7 +170,13 @@ def dashboard_data(store=Depends(owner_store)):
         snapshot=store.snapshot()
         if not snapshot['profile']:
             raise HTTPException(409,'Perfil no inicializado')
-        return dashboard(restore(snapshot).ledger)
+        ledger=restore(snapshot).ledger
+        result=dashboard(ledger)
+        from app.categories import merchant_alias
+        metadata=store.rpc('finance_category_metadata')
+        for row in result['activity']:
+            row['display_name']=merchant_alias(ledger.journals[row['id']],metadata)
+        return result
     except (RuntimeError,requests.RequestException,ValueError,DecimalException,KeyError):
         raise HTTPException(503,'No se pudo cargar el historial financiero') from None
 
@@ -242,6 +248,11 @@ def category_write(payload:dict,store=Depends(owner_store)):
             if type(auto) is not bool or (cid is not None and type(cid) is not int) or not isinstance(jid,str) or not jid: raise ValueError()
             name='finance_assign_category'; data={'p_journal':jid,'p_category':cid,'p_auto':auto}
         else: raise ValueError()
+        if action in ('rule','edit_rule') and 'display_name' in payload:
+            alias=payload['display_name']
+            if not isinstance(alias,str) or len(alias.strip())>80: raise ValueError()
+            data['p_display_name']=alias.strip() or None
+            name += '_alias'
     except (ValueError,TypeError,AttributeError,KeyError): raise HTTPException(422,'Configuración de categoría inválida') from None
     try: store.rpc(name,**data)
     except RPCError as exc:
@@ -286,3 +297,58 @@ def reconciliation_write(payload:dict,store=Depends(owner_store)):
         raise HTTPException(503,'Resultado incierto; revisa el historial antes de repetir') from None
     except requests.RequestException:
         raise HTTPException(503,'Resultado incierto; revisa el historial antes de repetir') from None
+
+from fastapi import Request
+@app.post('/api/statements/preview')
+async def statement_preview(request:Request, account:str, store=Depends(owner_store)):
+    from app.statement_import import read_pdf, PDFProcessingError, PDFInputError
+    from app.document_reconciliation import preview
+    from starlette.concurrency import run_in_threadpool
+    try:
+        snapshot=store.snapshot()
+        ledger=restore(snapshot).ledger
+        card=ledger.accounts[account]
+        if card.kind!='liability' or card.institution.lower() not in ('nu','santander'): raise ValueError()
+        data=bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data)>10*1024*1024: raise HTTPException(413,'PDF demasiado grande')
+        result=await run_in_threadpool(read_pdf,bytes(data),card.institution)
+        result.update(preview(snapshot,store.rpc('finance_statement_history'),account,result['rows']))
+        return result
+    except PDFInputError as exc: raise HTTPException(422,str(exc)) from None
+    except PDFProcessingError as exc: raise HTTPException(503,str(exc)) from None
+    except (ValueError,KeyError,TypeError,AttributeError,DecimalException): raise HTTPException(422,'Documento o tarjeta inválidos; revisa fechas, formato y tamaño') from None
+    except (OSError,RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo consultar el historial o procesar el documento') from None
+
+@app.post('/api/statements/match')
+def statement_match(payload:dict,store=Depends(owner_store)):
+    from app.document_reconciliation import preview
+    try: return preview(store.snapshot(),store.rpc('finance_statement_history'),payload['account'],payload['rows'])
+    except (ValueError,KeyError,TypeError,AttributeError,DecimalException): raise HTTPException(422,'Movimientos inválidos') from None
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo consultar el historial') from None
+
+@app.get('/api/statements/history')
+def statement_history(account:str,store=Depends(owner_store)):
+    try:
+        ledger=restore(store.snapshot()).ledger
+        if account not in ledger.accounts or ledger.accounts[account].kind!='liability': raise ValueError()
+        return {'items':[x for x in store.rpc('finance_statement_history') if x['account_id']==account]}
+    except (ValueError,KeyError,TypeError): raise HTTPException(422,'Tarjeta inválida') from None
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo cargar el historial documental') from None
+
+@app.post('/api/statements/confirm')
+def statement_confirm(payload:dict,store=Depends(owner_store)):
+    from app.document_reconciliation import prepare_confirmation
+    from app.supabase_store import RPCError
+    try:
+        data=prepare_confirmation(payload,store.snapshot(),store.rpc('finance_statement_history'))
+        return store.rpc('finance_statement_confirm',**data)
+    except RPCError as exc:
+        if exc.code in ('40001','23505','23503','23514','P0001'): raise HTTPException(409,'Conflicto contable: vuelve a cotejar y revisa el historial') from None
+        raise HTTPException(503,'Resultado incierto: vuelve a cotejar y revisa el historial antes de repetir') from None
+    except (ValueError,KeyError,TypeError,AttributeError,DecimalException): raise HTTPException(422,'Selección inválida o incompatible') from None
+    except RuntimeError as exc:
+        if str(exc)=='stale preview': raise HTTPException(409,'El historial cambió; vuelve a cotejar los registros') from None
+        raise HTTPException(503,'Resultado incierto: revisa el historial antes de repetir') from None
+    except requests.RequestException: raise HTTPException(503,'Resultado incierto: revisa el historial antes de repetir') from None
