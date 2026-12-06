@@ -107,6 +107,15 @@ def save_billing(payload:dict,store=Depends(owner_store)):
     except (RuntimeError,requests.RequestException): raise HTTPException(409,'Statement could not be saved; reload before retrying') from None
     return {'saved':True}
 
+@app.post('/api/billing/initial-pending')
+def save_initial_pending(payload:dict,store=Depends(owner_store)):
+    from app.billing_cycles import prepare_initial_pending
+    try: data=prepare_initial_pending(payload)
+    except (ValueError,TypeError,KeyError,DecimalException): raise HTTPException(422,'Importe pendiente inválido') from None
+    try: store.rpc('finance_save_initial_pending',**data)
+    except (RuntimeError,requests.RequestException): raise HTTPException(409,'No se pudo confirmar: verifica el corte y el importe original') from None
+    return {'saved':True}
+
 @app.get('/api/yields')
 def yields(store=Depends(owner_store)):
     from app.yield_management import overview

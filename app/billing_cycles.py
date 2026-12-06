@@ -54,8 +54,15 @@ def summarize_statement(row, today):
     paid=money(row['paid_observed']); timely=money(row['paid_by_due'])
     target=money(row['interest_free_payment'])
     complete=row['coverage_complete'] is True
+    baseline=row.get('initial_pending')
+    if not complete and baseline is not None:
+        target=money(baseline)
+        complete=True
+    result['coverage_complete']=complete
     result.update(interest_free_remaining=str(max(money('0'),target-paid)) if complete else None,
                   overdue=today>parse_date(row['due_date']) and timely<target if complete else None)
+    if baseline is not None and row.get("initial_anchor") and datetime.fromisoformat(row["initial_anchor"]).astimezone(TZ).date()>parse_date(row["due_date"]):
+        result["overdue"]=today>parse_date(row["due_date"]) and result["interest_free_remaining"]!= "0.00"
     return result
 
 
@@ -65,3 +72,16 @@ def summarize_obligations(cards, statements):
     unknown = [c['id'] for c in cards if by_id.get(c['id'], {}).get('interest_free_remaining') is None]
     total = sum((money(s['interest_free_remaining']) for s in statements if s['interest_free_remaining'] is not None), money('0'))
     return {'known_remaining': str(total), 'unknown_card_ids': unknown, 'complete': not unknown}
+
+
+def prepare_initial_pending(payload):
+    if set(payload) != {'account_id','cutoff_date','initial_pending'}:
+        raise ValueError('invalid fields')
+    aid=payload['account_id']
+    if not isinstance(aid,str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,63}',aid):
+        raise ValueError('invalid account')
+    cutoff=parse_date(payload['cutoff_date'])
+    if not isinstance(payload['initial_pending'],str): raise ValueError('decimal string required')
+    pending=money(payload['initial_pending'])
+    if not 0<=pending<=money('999999999999.99'): raise ValueError('invalid pending amount')
+    return dict(p_account=aid,p_cutoff=cutoff.isoformat(),p_pending=str(pending))
