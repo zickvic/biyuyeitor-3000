@@ -88,3 +88,9 @@
 @media(max-width:850px){.transaction-table tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 48px}.transaction-table td:nth-child(2){grid-column:2/4;grid-row:1}.transaction-table td.transaction-amount{grid-column:2;grid-row:2;padding-right:2px}.transaction-table td.transaction-actions{grid-column:3;grid-row:2;padding:2px}.transaction-actions .rec-edit{width:44px;height:44px;min-height:44px}.rec-audit-values dd{font-size:16px}.rec-history .rec-audit-card{padding:12px}}
 
 .review-count{display:inline-flex;align-items:center;justify-content:center;background:#49351c;color:#ffcf85;border-radius:999px;padding:2px 7px;font-size:.75rem;line-height:1.2;margin-left:4px}
+
+/* Patch 14.3: installed iPhone web app respects the system safe areas. */
+@media (display-mode: standalone) {
+  main { padding-top: max(24px, env(safe-area-inset-top, 0px)); }
+  main:not(.wide-shell) { padding-bottom: max(40px, env(safe-area-inset-bottom, 0px)); }
+}
