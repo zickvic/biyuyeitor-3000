@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 def payload(): return dict(id='second_card',name='Second card',credit_limit='20000.00',cutoff_date='2026-12-15',due_date='2027-01-05',payment_account='santander_debit',last4=['9999'],create=True)
 
-@pytest.mark.parametrize('change',[{'credit_limit':'1.001'},{'credit_limit':'0'},{'last4':['9999','9999']},{'last4':[]},{'due_date':'2026-12-01'},{'opening':'100'},{'create':'true'}])
+@pytest.mark.parametrize('change',[{'credit_limit':'1.001'},{'credit_limit':'0'},{'last4':['9999','9999']},{'due_date':'2026-12-01'},{'opening':'100'},{'create':'true'}])
 def test_invalid(change):
     with pytest.raises(ValueError): prepare_card(payload()|change)
 

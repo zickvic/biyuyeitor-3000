@@ -118,24 +118,16 @@ def test_status_is_owner_and_project_scoped_and_fresh(tmp_path, monkeypatch):
     path = tmp_path/'status.json'
     monkeypatch.setenv('GMAIL_IMPORT_USER_ID', OWNER)
     monkeypatch.setenv('GMAIL_SYNC_ENABLED', '1')
-    monkeypatch.setenv('GMAIL_FALLBACK_HOURS', '4')
     assert sync.public_status(OWNER, PROJECT, path)['state'] == 'waiting'
     data = dict(owner=OWNER, project=PROJECT, state='success', last_attempt=NOW.isoformat(),
                 last_success=NOW.isoformat(), counts={'new_journals':1})
     sync.write_status(data, path)
     assert sync.public_status(OWNER, PROJECT, path, NOW)['state'] == 'success'
     assert 'owner' not in sync.public_status(OWNER, PROJECT, path, NOW)
-    assert sync.public_status(
-        OWNER, PROJECT, path, NOW + timedelta(minutes=16)
-    )['state'] == 'success'
-
-    assert sync.public_status(
-        OWNER, PROJECT, path, NOW + timedelta(hours=4)
-    )['state'] == 'success'
-
-    assert sync.public_status(
-        OWNER, PROJECT, path, NOW + timedelta(hours=4, minutes=11)
-    )['state'] == 'stale'
+    monkeypatch.setenv('GMAIL_FALLBACK_HOURS','4')
+    assert sync.public_status(OWNER, PROJECT, path, NOW+timedelta(minutes=16))['state'] == 'success'
+    assert sync.public_status(OWNER, PROJECT, path, NOW+timedelta(hours=4))['state'] == 'success'
+    assert sync.public_status(OWNER, PROJECT, path, NOW+timedelta(hours=4,minutes=11))['state'] == 'stale'
     assert sync.public_status(str(uuid4()), PROJECT, path)['state'] == 'disabled'
     assert sync.public_status(OWNER, 'https://other.supabase.co', path)['state'] == 'waiting'
     monkeypatch.setenv('GMAIL_SYNC_ENABLED','0')

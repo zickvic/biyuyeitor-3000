@@ -45,7 +45,7 @@ class Store:
 
 def restore(snapshot, income_rules=(), own_names=()):
     if not snapshot['profile']: raise ValueError('profile not initialized')
-    ledger=Ledger([Account(id=a['account_id'],institution=a['institution'],kind=a['kind'],last4=tuple(a['last4']),payment_account=a['payment_account']) for a in snapshot['accounts'] if a['kind'] in ('asset','liability')],snapshot['profile']['activated_at'])
+    ledger=Ledger([Account(id=a['account_id'],institution=a['institution'],kind=a['kind'],last4=tuple(a['last4']),payment_account=a['payment_account'],opened_at=a.get('opened_at'),archived_at=a.get('archived_at')) for a in snapshot['accounts'] if a['kind'] in ('asset','liability')],snapshot['profile']['activated_at'])
     corrections=snapshot.get('corrections',[])
     inactive={c['original'] for c in corrections}
     reversals={c['reversal'] for c in corrections}

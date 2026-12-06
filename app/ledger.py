@@ -25,6 +25,8 @@ class Account:
     last4: tuple[str, ...] = ()
     opening: str = '0.00'  # positive debt for liability
     payment_account: str | None = None
+    opened_at: str | None = None
+    archived_at: str | None = None
 
 @dataclass(frozen=True)
 class Entry:
@@ -74,6 +76,8 @@ class Ledger:
         if not id or id.startswith('@') or amount <= ZERO or at < self.activated_at: raise ValueError('invalid or historical movement')
         def require(account, kinds):
             if account not in self.accounts or self.accounts[account].kind not in kinds: raise ValueError('invalid account for movement')
+            if self.accounts[account].archived_at: raise ValueError('Reactiva la cuenta antes de registrar movimientos')
+            if self.accounts[account].opened_at and at < instant(self.accounts[account].opened_at): raise ValueError('Movimiento anterior a la apertura de la cuenta')
         if kind == 'expense':
             require(source,('asset','liability')); debit,credit='@expense',source
         elif kind in ('income','yield'):

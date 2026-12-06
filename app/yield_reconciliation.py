@@ -15,9 +15,9 @@ def fingerprint(snapshot, rates, checkpoints):
 def preview(snapshot, rates, checkpoints, account, through, today=None):
     today=today or datetime.now(TZ).date()
     end=parse_day(through)
-    activation=instant(snapshot['profile']['activated_at']).astimezone(TZ)
+    activation=max(instant(snapshot['profile']['activated_at']),instant(next((a['opened_at'] for a in snapshot['accounts'] if a['account_id']==account and a.get('opened_at')),snapshot['profile']['activated_at']))).astimezone(TZ)
     if end>=today or end<activation.date(): raise ValueError('choose a closed day after activation')
-    if not any(a['account_id']==account and a['kind']=='asset' and a['institution']!='cash' for a in snapshot['accounts']): raise ValueError('invalid account')
+    if not any(a['account_id']==account and a['kind']=='asset' and a['institution']!='cash' and not a.get('archived_at') for a in snapshot['accounts']): raise ValueError('invalid account')
     schedules=[r for r in rates if r['account_id']==account]
     if not schedules: raise ValueError('configure rates first')
     last=max((c for c in checkpoints if c['account_id']==account),key=lambda c:c['through'],default=None)

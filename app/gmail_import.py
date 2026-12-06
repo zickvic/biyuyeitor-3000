@@ -60,6 +60,10 @@ def prepare(context, messages, owner, now=None):
         if at > now:
             return 'future_operation'
         banks = {institution(row['bank']), institution(t.get('origin_institution')), institution(t.get('destination_institution'))} - {''}
+        if any(a.get('archived_at') and institution(a['institution']) in banks and (not (t.get('source_last4') or t.get('destination_last4')) or bool(set(a.get('last4',[])) & {t.get('source_last4'),t.get('destination_last4')})) for a in accounts):
+            return 'archived_account'
+        if any(a.get('opened_at') and institution(a['institution']) in banks and at < instant(a['opened_at']) for a in accounts):
+            return 'before_account_opening'
         # A different message containing the same purchase is not safe to post twice.
         if t['kind'] == 'card_purchase':
             from app.document_reconciliation import near_amount, merchant

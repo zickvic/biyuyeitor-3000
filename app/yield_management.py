@@ -21,7 +21,7 @@ def overview(accounts, balances, schedules, today=None):
     start = today + timedelta(days=1)
     result=[]
     for a in accounts:
-        if a['kind']!='asset' or a['institution']=='cash': continue
+        if a['kind']!='asset' or a['institution']=='cash' or a.get('archived_at'): continue
         aid=a['account_id']
         rows=sorted([r for r in schedules if r['account_id']==aid],key=lambda r:r['effective'])
         active=[r for r in rows if r['effective']<=today.isoformat()]

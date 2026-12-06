@@ -45,7 +45,7 @@ def load_status(store):
     snapshot=store.snapshot()
     if not snapshot['profile']: return {'initialized':False}
     from app.gmail_sync import public_status
-    return encode({'initialized':True,'activated_at':snapshot['profile']['activated_at'],'summary':restore(snapshot).ledger.summary(),'accounts':[{'id':a['account_id'],'institution':a['institution'],'kind':a['kind']} for a in snapshot['accounts'] if a['kind'] in ('asset','liability')],'pending_reviews':sum(e['status']=='review' for e in snapshot['events']),'gmail_sync':public_status(store.owner,store.url)})
+    return encode({'initialized':True,'activated_at':snapshot['profile']['activated_at'],'summary':restore(snapshot).ledger.summary(),'accounts':[{'id':a['account_id'],'institution':a['institution'],'kind':a['kind'],'archived_at':a.get('archived_at')} for a in snapshot['accounts'] if a['kind'] in ('asset','liability')],'pending_reviews':sum(e['status']=='review' for e in snapshot['events']),'gmail_sync':public_status(store.owner,store.url)})
 
 @app.get('/api/status')
 def status(store=Depends(owner_store)):
@@ -57,7 +57,8 @@ def preview(payload:dict,store=Depends(owner_store)):
     try:
         cfg,summary=prepare(payload)
         return encode({'activated_at':cfg['activated_at'],'summary':summary})
-    except (ValueError,TypeError,KeyError,AttributeError,DecimalException): raise HTTPException(422,'Invalid setup: check amounts, dates, aliases and payment accounts') from None
+    except ValueError as exc: raise HTTPException(422, str(exc) if str(exc).startswith('Terminación duplicada') else 'Configuración inválida: revisa importes, fechas, terminaciones y cuentas de pago') from None
+    except (TypeError,KeyError,AttributeError,DecimalException): raise HTTPException(422,'Configuración inicial inválida') from None
 
 @app.post('/api/setup/initialize')
 def initialize(payload:dict,store=Depends(owner_store)):
@@ -92,7 +93,8 @@ def billing(store=Depends(owner_store)):
         today=datetime.now(TZ).date()
         statements=store.rpc('finance_billing_cycles')
         cards=store.rpc('finance_cards')
-        summaries=[summarize_statement(s,today) for s in statements]
+        active_ids={c['id'] for c in cards}
+        summaries=[summarize_statement(s,today) for s in statements if s['account_id'] in active_ids]
         return {'as_of':today.isoformat(),'statements':summaries,'obligations':summarize_obligations(cards,summaries), 'projections':{c['id']:next_cycle(c['cutoff_date'],c['due_date'],today) for c in cards}}
     except (RuntimeError,requests.RequestException,ValueError,DecimalException): raise HTTPException(503,'Unable to load billing cycles') from None
 
@@ -356,3 +358,46 @@ def statement_confirm(payload:dict,store=Depends(owner_store)):
         if str(exc)=='stale preview': raise HTTPException(409,'El historial cambió; vuelve a cotejar los registros') from None
         raise HTTPException(503,'Resultado incierto: revisa el historial antes de repetir') from None
     except requests.RequestException: raise HTTPException(503,'Resultado incierto: revisa el historial antes de repetir') from None
+
+@app.get('/api/settings')
+def settings_view(store=Depends(owner_store)):
+    try: return store.rpc('finance_settings_view')
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo cargar la configuración') from None
+
+@app.post('/api/settings/account')
+def settings_account(payload:dict,store=Depends(owner_store)):
+    from app.settings import account_payload
+    try: data=account_payload(payload,store.snapshot())
+    except ValueError as exc:
+        known={'La cuenta ya existe o no se encontró','No se puede cambiar el tipo o institución de una cuenta existente','La edición no modifica saldos','Fecha de apertura fuera del periodo activo','Reactiva la cuenta antes de editarla','La cuenta de pago está archivada','Terminación duplicada en cuentas de la misma institución y tipo'}
+        raise HTTPException(422,str(exc) if str(exc) in known else 'Cuenta inválida: verifica terminaciones únicas, nombre, saldo y fecha de apertura') from None
+    except (TypeError,KeyError,DecimalException): raise HTTPException(422,'Cuenta inválida: verifica los campos') from None
+    except (RuntimeError,requests.RequestException): raise HTTPException(503,'No se pudo consultar la cuenta') from None
+    try: store.rpc('finance_settings_account',**data)
+    except (RuntimeError,requests.RequestException): raise HTTPException(409,'No se confirmó el cambio; recarga antes de volver a intentar') from None
+    return {'saved':True}
+
+@app.post('/api/settings/identification')
+def settings_identification(payload:dict,store=Depends(owner_store)):
+    from app.settings import identification
+    try: data=identification(payload)
+    except (ValueError,TypeError,KeyError): raise HTTPException(422,'Revisa los nombres y completa los tres campos de cada regla') from None
+    try: store.rpc('finance_settings_identification',p_data=data)
+    except (RuntimeError,requests.RequestException): raise HTTPException(409,'No se confirmó la configuración; recarga antes de reintentar') from None
+    return {'saved':True}
+
+@app.post('/api/settings/archive')
+def settings_archive(payload:dict,store=Depends(owner_store)):
+    if set(payload)!={'id','archive'} or not isinstance(payload['id'],str) or type(payload['archive']) is not bool:
+        raise HTTPException(422,'Solicitud inválida')
+    try:
+        snapshot=store.snapshot()
+        ledger=restore(snapshot).ledger
+        aid=payload['id']; account=ledger.accounts.get(aid)
+        if account is None: raise HTTPException(404,'Cuenta no encontrada')
+        if payload['archive'] and ledger.balance(aid)!=0: raise HTTPException(422,'La cuenta debe tener saldo o deuda cero para archivarse')
+        if payload['archive'] and any(a.payment_account==aid and not a.archived_at for a in ledger.accounts.values()): raise HTTPException(422,'Primero cambia la cuenta de pago de las tarjetas activas')
+        if not payload['archive'] and account.payment_account and ledger.accounts[account.payment_account].archived_at: raise HTTPException(422,'Reactiva primero la cuenta de pago')
+        store.rpc('finance_settings_archive',p_id=aid,p_archive=payload['archive'],p_expected=snapshot)
+    except (RuntimeError,requests.RequestException): raise HTTPException(409,'No se confirmó el cambio; recarga antes de reintentar') from None
+    return {'saved':True}

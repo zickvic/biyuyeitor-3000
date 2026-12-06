@@ -33,8 +33,9 @@ def preview(snapshot, history, account, rows, now=None):
     now=now or datetime.now(TZ)
     ledger=restore(snapshot).ledger
     if not isinstance(rows,list) or account not in ledger.accounts or ledger.accounts[account].kind!='liability' or len(rows)>500: raise ValueError('invalid card or rows')
+    if ledger.accounts[account].archived_at: raise ValueError('reactivate archived account')
     if ledger.accounts[account].institution.lower() not in ('nu','santander'): raise ValueError('unsupported card')
-    activation=ledger.activated_at.astimezone(TZ).date()
+    activation=max(ledger.activated_at,instant(next((a['opened_at'] for a in snapshot['accounts'] if a['account_id']==account and a.get('opened_at')),ledger.activated_at))).astimezone(TZ).date()
     prior={x['row_key']:x for x in history if x['account_id']==account}
     used={x['journal_id'] for x in history}
     corrected={x['original']:x.get('replacement') for x in snapshot.get('corrections',[])}
@@ -104,7 +105,7 @@ def prepare_confirmation(payload,snapshot,history,now=None):
             if not c or (action=='link' and not c['exact']) or (action=='correct' and (c['exact'] or r['kind']!='expense')): raise ValueError('incompatible candidate')
             # Never mutate historical, activation-day, future or cancelled rows.
             ledger=restore(snapshot).ledger; d=date.fromisoformat(r['date'])
-            if d<=ledger.activated_at.astimezone(TZ).date() or d>(now or datetime.now(TZ)).astimezone(TZ).date(): raise ValueError('invalid movement date')
+            if d<=max(ledger.activated_at,instant(next((a['opened_at'] for a in snapshot['accounts'] if a['account_id']==account and a.get('opened_at')),ledger.activated_at))).astimezone(TZ).date() or d>(now or datetime.now(TZ)).astimezone(TZ).date(): raise ValueError('invalid movement date')
         else: raise ValueError('ineligible action')
         if jid in used: raise ValueError('journal already selected')
         used.add(jid)

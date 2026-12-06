@@ -33,10 +33,11 @@ def prepare(config, now=None):
         kind=row.get('kind')
         if kind not in ('asset','liability'): raise ValueError('invalid account kind')
         last4=row.get('last4',[])
+        if isinstance(last4,list): last4=[x for x in last4 if not isinstance(x,str) or x.strip()] 
         if not isinstance(last4,list) or any(not isinstance(x,str) or not re.fullmatch(r'[0-9]{4}',x) for x in last4): raise ValueError('invalid last4')
         for alias in last4:
             key=(bank,kind,alias)
-            if key in aliases: raise ValueError('duplicate account alias')
+            if key in aliases: raise ValueError('Terminación duplicada en cuentas de la misma institución y tipo')
             aliases.add(key)
         opening=row.get('opening')
         if not isinstance(opening,str): raise ValueError('opening must be a decimal string')

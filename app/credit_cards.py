@@ -23,6 +23,6 @@ def prepare_card(payload):
         dates.append(date.fromisoformat(v) if v is not None else None)
     if all(dates) and dates[1]<dates[0]: raise ValueError('due before cutoff')
     aliases=payload['last4']
-    if not isinstance(aliases,list) or not aliases or len(aliases)>20 or any(not isinstance(x,str) or not re.fullmatch(r'[0-9]{4}',x) for x in aliases) or len(set(aliases))!=len(aliases): raise ValueError('invalid aliases')
+    if not isinstance(aliases,list) or len(aliases)>20 or any(not isinstance(x,str) or not re.fullmatch(r'[0-9]{4}',x) for x in aliases) or len(set(aliases))!=len(aliases): raise ValueError('invalid aliases')
     if type(payload['create']) is not bool: raise ValueError('invalid create')
     return dict(p_id=aid,p_name=name,p_limit=str(limit),p_cutoff=payload['cutoff_date'],p_due=payload['due_date'],p_payment=text(payload['payment_account'],'payment account',64),p_last4=aliases,p_create=payload['create'])

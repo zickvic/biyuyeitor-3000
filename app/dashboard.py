@@ -22,7 +22,7 @@ def dashboard(ledger, now=None):
         change = sum((e.debit-e.credit for e in j.entries if e.account in ledger.accounts), ZERO)
         daily[day] = daily.get(day, ZERO) + change
         if j.kind == 'opening':
-            opening += change
+            if j.at == ledger.activated_at: opening += change
         else:
             amount = sum((e.debit for e in j.entries), ZERO)
             activity.append({'id':j.id,'kind':j.kind,'at':j.at.isoformat(), 'description':j.description,'amount':str(amount), 'net_change':str(change), 'accounts':[e.account for e in sorted(j.entries,key=lambda e:e.credit,reverse=True) if e.account in ledger.accounts]})

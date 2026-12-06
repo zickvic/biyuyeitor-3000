@@ -21,7 +21,7 @@ class Resolver:
 
     def account(self, bank, last4=None, kind='asset'):
         if not bank: return None
-        matches=[a for a in self.ledger.accounts.values() if institution(a.institution)==institution(bank) and a.kind==kind and (not last4 or last4 in a.last4)]
+        matches=[a for a in self.ledger.accounts.values() if institution(a.institution)==institution(bank) and a.kind==kind and not a.archived_at and (not last4 or last4 in a.last4)]
         return matches[0].id if len(matches)==1 else None
 
     def resolve(self, rows, guard=None):
@@ -125,7 +125,7 @@ class Resolver:
                 if dst and src and src!=dst:
                     # Without outgoing evidence, leave for review to avoid late duplicate.
                     self.pending[mid]='awaiting_outgoing_or_confirmation'
-                elif dst and not src and any(institution(bank)==institution(r['bank']) and institution(t.get('origin_institution'))==institution(r['origin']) and r['concept'].casefold() in (t.get('payment_concept') or '').casefold() for r in self.income_rules if r.get('concept') and r.get('origin')):
+                elif dst and not src and any(institution(bank)==institution(r['bank']) and institution(t.get('origin_institution'))==institution(r['origin']) and r['concept'].casefold() in (t.get('payment_concept') or '').casefold() for r in self.income_rules if r.get('enabled',True) and r.get('concept') and r.get('origin')):
                     post(mid,'income',dst=dst,description=t.get('payment_concept') or '')
             if mid not in self.ledger.sources: self.pending.setdefault(mid,'unresolved_accounts_or_classification')
         return [result(mid,*self.terminal[mid]) if mid in self.terminal else result(mid,'posted' if mid in self.ledger.sources else 'historical' if self.pending.get(mid)=='historical' else 'review',self.pending.get(mid)) for mid in self.evidence]
